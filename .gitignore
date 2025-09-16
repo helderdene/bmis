@@ -22,3 +22,8 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Exclude deployment files and archives
+/deployment/
+*.zip
+Archive.zip
