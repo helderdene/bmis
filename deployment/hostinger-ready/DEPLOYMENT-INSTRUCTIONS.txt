@@ -1,0 +1,29 @@
+BMIS Hostinger Deployment Instructions
+=====================================
+
+Your application is ready for Hostinger deployment!
+
+FOLDER STRUCTURE:
+- app/ → Upload to your home directory (outside public_html)
+- public_html/ → Upload contents to your public_html folder
+- env-template → Rename to .env and configure
+
+NEXT STEPS:
+
+1. Create MySQL database in Hostinger hPanel
+2. Upload 'app' folder to your home directory (same level as public_html)
+3. Upload 'public_html' contents to your public_html folder
+4. Rename 'env-template' to '.env' and configure database settings
+5. Run database migrations (if you have SSH access)
+6. Test your application
+
+DATABASE SETUP:
+- Import database-schema.sql or database-dump.sql via phpMyAdmin
+- Or run: php artisan migrate --force (if SSH available)
+
+IMPORTANT FILES:
+- .htaccess is already configured for Hostinger
+- index.php is updated for the new folder structure
+- Storage permissions may need to be set via File Manager
+
+For detailed instructions, see: deployment/hostinger-setup.md

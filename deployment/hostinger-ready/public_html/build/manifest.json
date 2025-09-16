@@ -1,0 +1,46 @@
+{
+  "resources/css/app.css": {
+    "file": "assets/app-BsKtFSDL.css",
+    "src": "resources/css/app.css",
+    "isEntry": true,
+    "names": [
+      "app.css"
+    ]
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-D2hErchO.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true,
+    "imports": [
+      "resources/js/manila-map.js",
+      "resources/js/manila-map-widget.js",
+      "resources/js/map-data.js"
+    ]
+  },
+  "resources/js/manila-map-widget.js": {
+    "file": "assets/manila-map-widget-D6TRem8J.js",
+    "name": "manila-map-widget",
+    "src": "resources/js/manila-map-widget.js",
+    "isEntry": true,
+    "imports": [
+      "resources/js/manila-map.js",
+      "resources/js/map-data.js"
+    ]
+  },
+  "resources/js/manila-map.js": {
+    "file": "assets/manila-map-D73Q6yGi.js",
+    "name": "manila-map",
+    "src": "resources/js/manila-map.js",
+    "isEntry": true,
+    "imports": [
+      "resources/js/map-data.js"
+    ]
+  },
+  "resources/js/map-data.js": {
+    "file": "assets/map-data-CMYmMYm3.js",
+    "name": "map-data",
+    "src": "resources/js/map-data.js",
+    "isEntry": true
+  }
+}
