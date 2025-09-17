@@ -272,11 +272,23 @@
 
             <!-- Actions -->
             <div class="mt-6 flex flex-wrap gap-3">
+                @can('distributions.view')
+                    @if($distribution->status === 'scheduled')
+                        <a href="{{ route('distributions.calendar-export', $distribution) }}"
+                           class="bg-indigo-500 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded inline-flex items-center">
+                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                            </svg>
+                            Export to Calendar
+                        </a>
+                    @endif
+                @endcan
+
                 @can('distributions.mark_distributed')
                     @if($distribution->status === 'scheduled')
                         <form method="POST" action="{{ route('distributions.mark-distributed', $distribution) }}" class="inline">
                             @csrf
-                            <button type="submit" 
+                            <button type="submit"
                                     class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded"
                                     onclick="return confirm('Are you sure you want to mark this distribution as distributed?')">
                                 Mark as Distributed

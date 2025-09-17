@@ -8,6 +8,9 @@ use App\Http\Controllers\BeneficiaryController;
 use App\Http\Controllers\DistributionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MapController;
+use App\Http\Controllers\BarangayOfficialController;
+use App\Http\Controllers\UserController;
+use App\Http\Controllers\IssuanceController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -16,10 +19,18 @@ Route::get('/', function () {
 
 // Public ID card verification route (no authentication required)
 Route::get('inhabitants/{id}/verify', [InhabitantController::class, 'verify'])->name('inhabitants.verify');
+Route::get('households/{id}/verify', [App\Http\Controllers\HouseholdController::class, 'verify'])->name('households.verify');
 
-// Public emergency SOS routes (no authentication required for emergency situations)
-Route::post('emergency/sos', [\App\Http\Controllers\EmergencyController::class, 'sendSOS'])->name('emergency.sos');
-Route::post('emergency/info', [\App\Http\Controllers\EmergencyController::class, 'getEmergencyInfo'])->name('emergency.info');
+// Public routes without CSRF protection
+Route::withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->group(function () {
+    // Public emergency SOS routes (no authentication required for emergency situations)
+    Route::post('emergency/sos', [\App\Http\Controllers\EmergencyController::class, 'sendSOS'])->name('emergency.sos');
+    Route::post('emergency/info', [\App\Http\Controllers\EmergencyController::class, 'getEmergencyInfo'])->name('emergency.info');
+
+    // Public certificate request route (no authentication required for residents)
+    Route::post('public-certificate-request', [IssuanceController::class, 'publicCertificateRequest'])->name('public.certificate.request');
+});
+
 
 Route::get('/dashboard', [DashboardController::class, 'index'])->middleware(['auth', 'verified'])->name('dashboard');
 
@@ -141,13 +152,18 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:inhabitants.view')->group(function () {
         Route::get('inhabitants/{inhabitant}/export-profile', [App\Http\Controllers\ExportController::class, 'exportResidentProfile'])->name('inhabitants.export-profile');
         Route::get('inhabitants/{inhabitant}/generate-id-card', [InhabitantController::class, 'generateIDCard'])->name('inhabitants.generate-id-card');
-        Route::get('inhabitants/{inhabitant}/generate-id-card-png', [InhabitantController::class, 'generateIDCardPNG'])->name('inhabitants.generate-id-card-png');
         Route::get('inhabitants/{inhabitant}/show-id-card', [InhabitantController::class, 'showIDCard'])->name('inhabitants.show-id-card');
         Route::get('inhabitants/{inhabitant}/id-card-data', [InhabitantController::class, 'getIDCardData'])->name('inhabitants.id-card-data');
+        Route::get('inhabitants/{inhabitant}/download-id-card-front', [InhabitantController::class, 'downloadIDCardFrontImage'])->name('inhabitants.download-id-card-front');
+        Route::get('inhabitants/{inhabitant}/download-id-card-back', [InhabitantController::class, 'downloadIDCardBackImage'])->name('inhabitants.download-id-card-back');
+        Route::get('inhabitants/{inhabitant}/download-id-card-images', [InhabitantController::class, 'downloadIDCardImages'])->name('inhabitants.download-id-card-images');
     });
     
     Route::middleware('can:households.view')->group(function () {
         Route::get('households/{household}/export-card', [App\Http\Controllers\ExportController::class, 'exportHouseholdCard'])->name('households.export-card');
+        Route::get('households/{household}/download-id-card-front', [App\Http\Controllers\HouseholdController::class, 'downloadHouseholdIDCardFrontImage'])->name('households.download-id-card-front');
+        Route::get('households/{household}/download-id-card-back', [App\Http\Controllers\HouseholdController::class, 'downloadHouseholdIDCardBackImage'])->name('households.download-id-card-back');
+        Route::get('households/{household}/download-id-card-images', [App\Http\Controllers\HouseholdController::class, 'downloadHouseholdIDCardImages'])->name('households.download-id-card-images');
     });
 
     // Import routes for inhabitants
@@ -156,7 +172,76 @@ Route::middleware('auth')->group(function () {
         Route::get('imports/history', [App\Http\Controllers\ImportController::class, 'history'])->name('imports.history');
         Route::get('imports/status', [App\Http\Controllers\ImportController::class, 'status'])->name('imports.status');
     });
-    
+
+    // Deceased records management routes
+    Route::prefix('deceased')->name('deceased.')->group(function () {
+        Route::middleware('can:inhabitants.view')->group(function () {
+            Route::get('/', [App\Http\Controllers\DeceasedController::class, 'index'])->name('index');
+            Route::get('/{deceased}', [App\Http\Controllers\DeceasedController::class, 'show'])->name('show');
+            Route::get('/{deceased}/certificate/preview', [App\Http\Controllers\DeceasedController::class, 'previewCertificate'])->name('certificate.preview');
+            Route::get('/{deceased}/certificate/download', [App\Http\Controllers\DeceasedController::class, 'downloadCertificate'])->name('certificate.download');
+            Route::post('/certificate/validate', [App\Http\Controllers\DeceasedController::class, 'validateCertificate'])->name('certificate.validate');
+        });
+
+        Route::middleware('can:inhabitants.create')->group(function () {
+            Route::get('/create', [App\Http\Controllers\DeceasedController::class, 'create'])->name('create');
+            Route::post('/', [App\Http\Controllers\DeceasedController::class, 'store'])->name('store');
+        });
+
+        Route::middleware('can:inhabitants.edit')->group(function () {
+            Route::get('/{deceased}/edit', [App\Http\Controllers\DeceasedController::class, 'edit'])->name('edit');
+            Route::put('/{deceased}', [App\Http\Controllers\DeceasedController::class, 'update'])->name('update');
+            Route::post('/{deceased}/verify', [App\Http\Controllers\DeceasedController::class, 'verify'])->name('verify');
+            Route::post('/{deceased}/generate-certificate', [App\Http\Controllers\DeceasedController::class, 'generateCertificateNumber'])->name('generate-certificate');
+            Route::post('/{deceased}/certificate/generate', [App\Http\Controllers\DeceasedController::class, 'generateCertificate'])->name('certificate.generate');
+            Route::post('/{deceased}/archive', [App\Http\Controllers\DeceasedController::class, 'archive'])->name('archive');
+            Route::post('/{deceased}/unarchive', [App\Http\Controllers\DeceasedController::class, 'unarchive'])->name('unarchive');
+            Route::post('/bulk-archive', [App\Http\Controllers\DeceasedController::class, 'bulkArchive'])->name('bulk-archive');
+        });
+
+        Route::middleware('can:inhabitants.delete')->group(function () {
+            Route::delete('/{deceased}', [App\Http\Controllers\DeceasedController::class, 'destroy'])->name('destroy');
+            Route::post('/{deceased}/reverse-status', [App\Http\Controllers\DeceasedController::class, 'reverseStatus'])->name('reverse-status');
+        });
+    });
+
+    // Barangay Official Management Routes
+    Route::prefix('officials')->name('officials.')->group(function () {
+        Route::middleware('can:officials.view')->group(function () {
+            Route::get('/', [BarangayOfficialController::class, 'index'])->name('index');
+            Route::get('/dashboard', [BarangayOfficialController::class, 'dashboard'])->name('dashboard');
+            Route::get('/history', [BarangayOfficialController::class, 'history'])->name('history');
+            Route::get('/positions', [BarangayOfficialController::class, 'positions'])->name('positions');
+            Route::get('/{official}', [BarangayOfficialController::class, 'show'])->name('show');
+        });
+
+        Route::middleware('can:officials.create')->group(function () {
+            Route::get('/create', [BarangayOfficialController::class, 'create'])->name('create');
+            Route::post('/', [BarangayOfficialController::class, 'store'])->name('store');
+        });
+
+        Route::middleware('can:officials.edit')->group(function () {
+            Route::get('/{official}/edit', [BarangayOfficialController::class, 'edit'])->name('edit');
+            Route::put('/{official}', [BarangayOfficialController::class, 'update'])->name('update');
+            Route::patch('/{official}', [BarangayOfficialController::class, 'update']);
+        });
+
+        Route::middleware('can:officials.delete')->group(function () {
+            Route::delete('/{official}', [BarangayOfficialController::class, 'destroy'])->name('destroy');
+        });
+
+        // Audit trail routes
+        Route::middleware('can:viewAudit')->group(function () {
+            Route::get('/audit', [App\Http\Controllers\AuditController::class, 'index'])->name('audit.index');
+            Route::get('/audit/statistics', [App\Http\Controllers\AuditController::class, 'getStatistics'])->name('audit.statistics');
+            Route::get('/audit/{official}', [App\Http\Controllers\AuditController::class, 'show'])->name('audit.show');
+        });
+
+        Route::middleware('can:exportAudit')->group(function () {
+            Route::get('/audit/export', [App\Http\Controllers\AuditController::class, 'export'])->name('audit.export');
+        });
+    });
+
     Route::middleware('can:inhabitants.import')->group(function () {
         Route::post('imports/upload', [App\Http\Controllers\ImportController::class, 'upload'])->name('imports.upload');
         Route::post('imports/validate', [App\Http\Controllers\ImportController::class, 'validateFile'])->name('imports.validate');
@@ -315,6 +400,77 @@ Route::middleware('auth')->group(function () {
         Route::get('distributions/export', [DistributionController::class, 'export'])->name('distributions.export');
     });
 
+    Route::middleware('can:distributions.view')->group(function () {
+        Route::get('distributions/{distribution}/calendar-export', [DistributionController::class, 'exportCalendar'])->name('distributions.calendar-export');
+    });
+
+    // User Management Routes
+    Route::middleware('can:users.view')->group(function () {
+        Route::get('users', [UserController::class, 'index'])->name('users.index');
+    });
+
+    Route::middleware('can:users.create')->group(function () {
+        Route::get('users/create', [UserController::class, 'create'])->name('users.create');
+        Route::post('users', [UserController::class, 'store'])->name('users.store');
+    });
+
+    Route::middleware('can:users.view')->group(function () {
+        Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
+    });
+
+    Route::middleware('can:users.edit')->group(function () {
+        Route::get('users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
+        Route::put('users/{user}', [UserController::class, 'update'])->name('users.update');
+        Route::patch('users/{user}', [UserController::class, 'update']);
+        Route::patch('users/{user}/deactivate', [UserController::class, 'deactivate'])->name('users.deactivate');
+        Route::patch('users/{user}/reactivate', [UserController::class, 'reactivate'])->name('users.reactivate');
+        Route::patch('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
+    });
+
+    Route::middleware('can:users.approve')->group(function () {
+        Route::patch('users/{user}/approve', [UserController::class, 'approve'])->name('users.approve');
+    });
+
+    Route::middleware('can:users.delete')->group(function () {
+        Route::delete('users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+    });
+
+    // Certificate Issuance Management Routes
+    Route::middleware('can:inhabitants.view')->group(function () {
+        Route::get('issuance', [IssuanceController::class, 'index'])->name('issuance.index');
+        Route::get('issuance/certificates', [IssuanceController::class, 'certificates'])->name('issuance.certificates');
+        Route::get('issuance/verify', [IssuanceController::class, 'verify'])->name('issuance.verify');
+        Route::post('issuance/verify', [IssuanceController::class, 'verifyCheck'])->name('issuance.verify.check');
+    });
+
+    Route::middleware('can:inhabitants.create')->group(function () {
+        Route::get('issuance/create', [IssuanceController::class, 'create'])->name('issuance.create');
+        Route::post('issuance', [IssuanceController::class, 'store'])->name('issuance.store');
+    });
+
+    Route::middleware('can:inhabitants.view')->group(function () {
+        Route::get('issuance/{request}', [IssuanceController::class, 'show'])->name('issuance.show');
+        Route::get('issuance/{request}/certificate/pdf', [IssuanceController::class, 'downloadCertificate'])->name('issuance.certificate.pdf');
+    });
+
+    Route::middleware('can:inhabitants.edit')->group(function () {
+        Route::get('issuance/{request}/edit', [IssuanceController::class, 'edit'])->name('issuance.edit');
+        Route::put('issuance/{request}', [IssuanceController::class, 'update'])->name('issuance.update');
+        Route::patch('issuance/{request}/mark-paid', [IssuanceController::class, 'markPaid'])->name('issuance.mark-paid');
+        Route::patch('issuance/{request}/waive-fee', [IssuanceController::class, 'waiveFee'])->name('issuance.waive-fee');
+    });
+
+    // Certificate approval and issuance routes (for approvers and above)
+    Route::middleware('role:approver|admin|super_admin')->group(function () {
+        Route::patch('issuance/{request}/approve', [IssuanceController::class, 'approve'])->name('issuance.approve');
+        Route::patch('issuance/{request}/reject', [IssuanceController::class, 'reject'])->name('issuance.reject');
+        Route::patch('issuance/{request}/issue', [IssuanceController::class, 'issue'])->name('issuance.issue');
+    });
+
+    Route::middleware('can:inhabitants.delete')->group(function () {
+        Route::delete('issuance/{request}', [IssuanceController::class, 'destroy'])->name('issuance.destroy');
+    });
+
     // Reports routes with authentication
     Route::prefix('reports')->group(function () {
         Route::get('/', [\App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
@@ -337,6 +493,50 @@ Route::middleware('auth')->group(function () {
             Route::get('/template/{templateName}', [\App\Http\Controllers\CustomReportController::class, 'loadTemplate'])->name('reports.custom.template.load');
             Route::delete('/template/{templateName}', [\App\Http\Controllers\CustomReportController::class, 'deleteTemplate'])->name('reports.custom.template.delete');
         });
+    });
+
+    // Notification routes
+    Route::prefix('notifications')->name('notifications.')->group(function () {
+        Route::get('/', [App\Http\Controllers\NotificationController::class, 'index'])->name('index');
+        Route::post('/{id}/mark-read', [App\Http\Controllers\NotificationController::class, 'markAsRead'])->name('mark-read');
+        Route::post('/mark-all-read', [App\Http\Controllers\NotificationController::class, 'markAllAsRead'])->name('mark-all-read');
+        Route::delete('/{id}', [App\Http\Controllers\NotificationController::class, 'destroy'])->name('destroy');
+        Route::get('/unread-count', [App\Http\Controllers\NotificationController::class, 'getUnreadCount'])->name('unread-count');
+        Route::get('/recent', [App\Http\Controllers\NotificationController::class, 'getRecent'])->name('recent');
+    });
+
+    // Justice Management System Routes
+    Route::prefix('justice')->name('justice.')->group(function () {
+        // Incident Management Routes
+        Route::resource('incidents', App\Http\Controllers\IncidentController::class);
+        Route::get('incidents/{incident}/escalate', [App\Http\Controllers\IncidentController::class, 'escalate'])->name('incidents.escalate');
+        Route::post('incidents/{incident}/escalate', [App\Http\Controllers\IncidentController::class, 'processEscalation'])->name('incidents.process-escalation');
+
+        // Case Management Routes
+        Route::resource('cases', App\Http\Controllers\JusticeCaseController::class);
+        Route::post('cases/{case}/schedule-hearing', [App\Http\Controllers\JusticeCaseController::class, 'scheduleHearing'])->name('cases.schedule-hearing');
+        Route::post('cases/{case}/render-decision', [App\Http\Controllers\JusticeCaseController::class, 'renderDecision'])->name('cases.render-decision');
+        Route::post('cases/{case}/appeal', [App\Http\Controllers\JusticeCaseController::class, 'appeal'])->name('cases.appeal');
+        Route::get('cases/{case}/calendar', [App\Http\Controllers\JusticeCaseController::class, 'downloadCalendarEvent'])->name('cases.calendar');
+
+        // Party Management Routes
+        Route::resource('parties', App\Http\Controllers\PartyController::class);
+        Route::get('parties/search', [App\Http\Controllers\PartyController::class, 'search'])->name('parties.search');
+
+        // Blacklist Management Routes
+        Route::resource('blacklist', App\Http\Controllers\BlacklistController::class);
+        Route::post('blacklist/{blacklist}/appeal', [App\Http\Controllers\BlacklistController::class, 'submitAppeal'])->name('blacklist.appeal');
+        Route::post('blacklist/{blacklist}/approve-appeal', [App\Http\Controllers\BlacklistController::class, 'approveAppeal'])->name('blacklist.approve-appeal');
+        Route::post('blacklist/{blacklist}/deny-appeal', [App\Http\Controllers\BlacklistController::class, 'denyAppeal'])->name('blacklist.deny-appeal');
+        Route::post('blacklist/{blacklist}/extend', [App\Http\Controllers\BlacklistController::class, 'extend'])->name('blacklist.extend');
+        Route::get('blacklist/{blacklist}/pdf', [App\Http\Controllers\BlacklistController::class, 'generatePdf'])->name('blacklist.pdf');
+
+        // Justice Dashboard and Reports
+        Route::get('dashboard', [App\Http\Controllers\JusticeDashboardController::class, 'index'])->name('dashboard');
+        Route::get('reports', [App\Http\Controllers\JusticeReportController::class, 'index'])->name('reports.index');
+        Route::get('reports/incidents', [App\Http\Controllers\JusticeReportController::class, 'incidents'])->name('reports.incidents');
+        Route::get('reports/cases', [App\Http\Controllers\JusticeReportController::class, 'cases'])->name('reports.cases');
+        Route::get('reports/blacklist', [App\Http\Controllers\JusticeReportController::class, 'blacklist'])->name('reports.blacklist');
     });
 });
 
